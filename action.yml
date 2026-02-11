@@ -1,0 +1,99 @@
+name: 'DigitalOcean Container Registry Housekeeping'
+description: 'Cleans up old container image manifests from the DigitalOcean Container Registry to prevent unexpected billing from storage overages.'
+author: 'typeofchat'
+
+inputs:
+  token:
+    description: 'DigitalOcean API token with registry read/write access.'
+    required: true
+  repository:
+    description: 'Name of the repository within the registry to clean up.'
+    required: true
+  keep:
+    description: 'Number of most recent tagged image versions to retain (excludes "latest").'
+    required: false
+    default: '3'
+  garbage_collect:
+    description: 'Whether to run garbage collection after deleting manifests to reclaim storage.'
+    required: false
+    default: 'false'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        TOKEN: ${{ inputs.token }}
+        REPOSITORY: ${{ inputs.repository }}
+        KEEP: ${{ inputs.keep }}
+      run: |
+          set -euo pipefail
+
+          if [ -z "${TOKEN}" ]; then
+            echo "::error::token input is required and must not be empty."
+            exit 1
+          fi
+
+          if [ -z "${REPOSITORY}" ]; then
+            echo "::error::repository input is required and must not be empty."
+            exit 1
+          fi
+
+          if ! [[ "${KEEP}" =~ ^[0-9]+$ ]] || [ "${KEEP}" -lt 1 ]; then
+            echo "::error::keep input must be a positive integer, received '${KEEP}'."
+            exit 1
+          fi
+
+    - name: Install doctl
+      uses: digitalocean/action-doctl@v2
+      with:
+        token: ${{ inputs.token }}
+
+    - name: DigitalOcean Container Registry Housekeeping
+      shell: bash
+      env:
+        REPOSITORY: ${{ inputs.repository }}
+        KEEP: ${{ inputs.keep }}
+        GARBAGE_COLLECT: ${{ inputs.garbage_collect }}
+      run: |
+          set -euo pipefail
+
+          echo "Registry housekeeping for repository: ${REPOSITORY}"
+          echo "Keeping ${KEEP} most recent tagged versions"
+
+          DIGESTS=$(
+            doctl registry repository list-manifests "${REPOSITORY}" -o json \
+              | jq -r --argjson keep "${KEEP}" \
+                '[.[] | select(.tags == null or (.tags | index("latest") | not))]
+                 | sort_by(.updated_at)
+                 | reverse
+                 | .[$keep:]
+                 | .[].digest'
+          )
+
+          if [ -z "${DIGESTS}" ]; then
+            echo "No old manifests to clean up."
+          else
+            DELETED=0
+            SKIPPED=0
+
+            while IFS= read -r digest; do
+              echo "Deleting manifest: ${digest}"
+              if doctl registry repository delete-manifest "${REPOSITORY}" "${digest}" --force 2>&1; then
+                DELETED=$((DELETED + 1))
+              else
+                echo "Skipped (may be referenced by another manifest)"
+                SKIPPED=$((SKIPPED + 1))
+              fi
+            done <<< "${DIGESTS}"
+
+            echo "Deleted: ${DELETED}, Skipped: ${SKIPPED}"
+          fi
+
+          if [ "${GARBAGE_COLLECT}" = "true" ]; then
+            echo "Starting garbage collection..."
+            doctl registry garbage-collection start --force || echo "Garbage collection could not be started (one may already be in progress)."
+          fi
+
+          echo "Housekeeping complete."
