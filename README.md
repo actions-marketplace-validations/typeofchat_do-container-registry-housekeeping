@@ -16,12 +16,14 @@ Add this step to your workflow **after** you push your image:
 
 ```yaml
 - name: DigitalOcean Container Registry Housekeeping
-  uses: typeofchat/do-container-registry-housekeeping@v1
+  uses: typeofchat/do-container-registry-housekeeping@v2
   with:
     token: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
     repository: my-app
     garbage_collect: true
 ```
+
+> For production workflows, consider pinning to a full commit SHA (for example `typeofchat/do-container-registry-housekeeping@<commit-sha> # v2.0.0`) to protect against supply-chain attacks on mutable tags.
 
 ## Inputs
 
@@ -36,6 +38,8 @@ Add this step to your workflow **after** you push your image:
 
 - A DigitalOcean API access token with read/write access to your container registry.
 - `jq` (pre-installed on GitHub Actions runners).
+- `doctl` is installed automatically by the action (pinned to `v2.18.0`).
+- Self-hosted runners require `actions/runner` `v2.327.1` or newer (Node 24 runtime).
 
 ## License
 

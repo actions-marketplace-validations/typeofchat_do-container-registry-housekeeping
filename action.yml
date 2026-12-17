@@ -1,6 +1,10 @@
 name: 'DigitalOcean Container Registry Housekeeping'
-description: 'Cleans up old container image manifests from the DigitalOcean Container Registry to prevent unexpected billing from storage overages.'
+description: 'Clean up old container image manifests from DigitalOcean Container Registry to prevent storage billing overages.'
 author: 'typeofchat'
+
+branding:
+  icon: 'trash-2'
+  color: 'blue'
 
 inputs:
   token:
