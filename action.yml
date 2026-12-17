@@ -46,9 +46,10 @@ runs:
           fi
 
     - name: Install doctl
-      uses: digitalocean/action-doctl@v2
+      uses: digitalocean/action-doctl@3cb3953159719656269e044e0e24ca16dd2a690f # v2.5.2
       with:
         token: ${{ inputs.token }}
+        version: '2.18.0'
 
     - name: DigitalOcean Container Registry Housekeeping
       shell: bash
