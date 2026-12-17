@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Lint and test action
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Lint action.yml
+        run: |
+          set -euo pipefail
+          yq -e '.runs.using == "composite"' action.yml >/dev/null
+          yq -N '.runs.steps[] | select(.run != null) | .run' action.yml | shellcheck -e SC2154 -s bash -
+
+      - name: Test composite action input validation
+        id: invalid-input
+        continue-on-error: true
+        uses: ./
+        with:
+          token: dummy-token
+          repository: my-app
+          keep: '0'
+
+      - name: Assert invalid input failed
+        env:
+          OUTCOME: ${{ steps.invalid-input.outcome }}
+        run: test "${OUTCOME}" = "failure"
